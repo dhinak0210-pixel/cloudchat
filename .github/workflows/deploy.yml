@@ -1,0 +1,69 @@
+name: Manual AWS EC2 Deployment (Disabled by Default)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deployment:
+        description: "Type 'APPROVE-EC2-DEPLOY' only if AWS budget & IAM OIDC are authorized"
+        required: true
+        default: "DISABLED-ZERO-COST"
+      aws_region:
+        description: "Target AWS Region"
+        required: true
+        default: "ap-south-1"
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  cost-gate-check:
+    name: Zero-Cost Safety Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Enforce Zero-Cost Protection Gate
+        run: |
+          if [ "${{ vars.ENABLE_AWS_DEPLOYMENT }}" != "true" ] || [ "${{ inputs.confirm_deployment }}" != "APPROVE-EC2-DEPLOY" ]; then
+            echo "AWS deployment is DISABLED under CloudChat's strict zero-cost policy."
+            echo "Set repository variable ENABLE_AWS_DEPLOYMENT=true and confirm explicitly to unlock."
+            exit 0
+          fi
+          echo "Manual deployment gate unlocked for environment approval."
+
+  deploy-ec2:
+    name: Deploy to Authorized EC2 (OIDC Only)
+    needs: cost-gate-check
+    if: ${{ vars.ENABLE_AWS_DEPLOYMENT == 'true' && inputs.confirm_deployment == 'APPROVE-EC2-DEPLOY' }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure short-lived AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ inputs.aws_region }}
+
+      - name: Verify Terraform plan without auto-apply
+        working-directory: infrastructure/terraform
+        run: |
+          terraform init
+          terraform plan -input=false
+
+      - name: Deploy container via AWS SSM Send-Command (no public SSH required)
+        env:
+          TARGET_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+        run: |
+          if [ -z "$TARGET_INSTANCE_ID" ]; then
+            echo "EC2_INSTANCE_ID variable is not configured. Skipping remote command."
+            exit 1
+          fi
+          aws ssm send-command \
+            --instance-ids "$TARGET_INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --parameters 'commands=["cd /opt/cloudchat && bash scripts/deploy-ec2.sh"]'

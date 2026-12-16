@@ -1,0 +1,35 @@
+# Version control & editor files
+.git
+.gitignore
+.github
+.vscode
+.idea
+.DS_Store
+
+# Python local env & caches
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+
+# Secrets & local state
+.env
+.env.*
+*.pem
+*.key
+*.log
+redis_data
+
+# Tests, IaC, & documentation excluded from runtime image
+tests
+infrastructure
+monitoring
+scripts
+*.md
+!README.md
+LICENSE
+requirements-dev.txt

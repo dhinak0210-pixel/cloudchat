@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CloudChat — Real-Time Enterprise Messaging</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body data-max-message-length="{{ max_message_length }}">
+  <div id="app-shell" class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="toggle-sidebar-btn" class="icon-btn mobile-only" type="button" aria-label="Toggle rooms menu">
+          ☰
+        </button>
+        <div class="brand">
+          <span class="brand-logo" aria-hidden="true">CC</span>
+          <div class="brand-text">
+            <h1>CloudChat</h1>
+            <span class="brand-subtitle">Real-Time Messaging</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <span id="active-room-badge" class="room-pill">No room joined</span>
+      </div>
+
+      <div class="topbar-right">
+        <div id="connection-status" class="status-badge status-disconnected" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="connection-status-text">Disconnected</span>
+        </div>
+        <div id="current-user-pill" class="user-pill hidden">
+          <span id="current-username-label"></span>
+          <button id="switch-user-btn" class="text-btn" type="button" title="Change display name">Switch</button>
+        </div>
+        <button id="toggle-users-btn" class="icon-btn mobile-only" type="button" aria-label="Toggle online users">
+          👥
+        </button>
+      </div>
+    </header>
+
+    <!-- Error Toast Container -->
+    <div id="toast-container" class="toast-container" aria-live="assertive"></div>
+
+    <!-- Main 3-Column Workspace -->
+    <div class="workspace">
+      <!-- Left Sidebar: Rooms -->
+      <aside id="rooms-sidebar" class="sidebar sidebar-left" aria-label="Chat rooms">
+        <div class="panel-header">
+          <h2>Rooms</h2>
+          <button id="refresh-rooms-btn" class="small-btn" type="button" title="Refresh rooms">↻</button>
+        </div>
+
+        <form id="create-room-form" class="create-room-form" novalidate>
+          <input
+            id="new-room-input"
+            type="text"
+            maxlength="40"
+            placeholder="Create or join room..."
+            autocomplete="off"
+            aria-label="New room name"
+          />
+          <button type="submit" class="primary-btn small">Join</button>
+        </form>
+        <p class="field-hint">2–40 chars: letters, numbers, - or _</p>
+
+        <ul id="room-list" class="room-list" role="list">
+          {% for room in rooms %}
+          <li>
+            <button type="button" class="room-item" data-room-id="{{ room }}">
+              <span class="room-hash">#</span>
+              <span class="room-name">{{ room }}</span>
+            </button>
+          </li>
+          {% endfor %}
+        </ul>
+      </aside>
+
+      <!-- Center: Conversation Area -->
+      <main class="chat-main">
+        <div class="chat-header">
+          <div class="chat-header-info">
+            <h2 id="chat-room-title">Welcome to CloudChat</h2>
+            <p id="chat-room-subtitle" class="muted">Select or create a room to start messaging in real time.</p>
+          </div>
+          <div class="chat-header-actions">
+            <button id="leave-room-btn" class="secondary-btn hidden" type="button">Leave Room</button>
+          </div>
+        </div>
+
+        <div id="messages-container" class="messages-container" role="log" aria-live="polite">
+          <div id="empty-state" class="empty-state">
+            <div class="empty-icon" aria-hidden="true">💬</div>
+            <h3>No active conversation</h3>
+            <p>Enter your username and join a room from the sidebar to view message history and chat live.</p>
+          </div>
+        </div>
+
+        <form id="message-form" class="message-form" novalidate>
+          <div class="input-wrapper">
+            <textarea
+              id="message-input"
+              rows="1"
+              maxlength="{{ max_message_length }}"
+              placeholder="Join a room to send a message..."
+              disabled
+              aria-label="Message content"
+            ></textarea>
+            <span id="char-counter" class="char-counter">0 / {{ max_message_length }}</span>
+          </div>
+          <button id="send-btn" class="primary-btn" type="submit" disabled>Send</button>
+        </form>
+      </main>
+
+      <!-- Right Sidebar: Online Users -->
+      <aside id="users-sidebar" class="sidebar sidebar-right" aria-label="Online users">
+        <div class="panel-header">
+          <h2>Online Users</h2>
+          <span id="online-count-badge" class="count-badge">0</span>
+        </div>
+        <ul id="online-users-list" class="users-list" role="list">
+          <li class="empty-users muted">Join a room to see active members.</li>
+        </ul>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Username Entry Modal -->
+  <div id="auth-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-brand">
+        <span class="brand-logo large" aria-hidden="true">CC</span>
+        <h2 id="modal-title">Join CloudChat</h2>
+        <p class="muted">Enter a display name to connect to real-time rooms.</p>
+      </div>
+
+      <form id="identity-form" class="identity-form" novalidate>
+        <label for="username-input">Display Username</label>
+        <input
+          id="username-input"
+          type="text"
+          maxlength="32"
+          placeholder="e.g. alice.dev"
+          autocomplete="nickname"
+          required
+        />
+        <p class="field-hint">2–32 chars: letters, numbers, dots, underscores, hyphens.</p>
+
+        <label for="initial-room-input">Initial Room</label>
+        <input
+          id="initial-room-input"
+          type="text"
+          maxlength="40"
+          value="general"
+          placeholder="general"
+          autocomplete="off"
+          required
+        />
+
+        <div id="modal-error" class="inline-error hidden" role="alert"></div>
+
+        <button type="submit" class="primary-btn full-width">Enter Chat</button>
+      </form>
+
+      <div class="demo-notice">
+        <strong>Demo Identity Notice:</strong> CloudChat uses a username-only join screen for live collaboration demos. No passwords or personal credentials are collected or stored.
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/socket.io.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/chat.js') }}"></script>
+</body>
+</html>

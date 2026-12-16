@@ -1,0 +1,85 @@
+name: CloudChat CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint-security-test-build:
+    name: Lint, Security, Pytest & Docker Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Compile Python bytecode check
+        run: python -m compileall -q app tests wsgi.py
+
+      - name: Run Ruff lint checks
+        run: ruff check app tests wsgi.py
+
+      - name: Run Bandit SAST checks
+        run: bandit -r app wsgi.py
+
+      - name: Audit pinned Python dependencies
+        run: pip-audit -r requirements.txt
+
+      - name: Run Pytest suite against isolated Redis DB 15
+        env:
+          TEST_REDIS_URL: redis://localhost:6379/15
+        run: pytest -v
+
+      - name: Build Docker image
+        run: docker build -t cloudchat:ci-${{ github.sha }} .
+
+      - name: Validate Docker Compose syntax
+        run: docker compose config --quiet
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform format and static validation (no provisioning)
+        working-directory: infrastructure/terraform
+        run: |
+          terraform fmt -check
+          terraform init -backend=false
+          terraform validate
