@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CloudChat — Real-Time Enterprise Messaging</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%233b82f6'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-size='14' font-weight='bold'>CC</text></svg>" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
 </head>
 <body data-max-message-length="{{ max_message_length }}">
@@ -144,7 +145,7 @@
           type="text"
           maxlength="32"
           placeholder="e.g. alice.dev"
-          autocomplete="nickname"
+          autocomplete="username"
           required
         />
         <p class="field-hint">2–32 chars: letters, numbers, dots, underscores, hyphens.</p>

@@ -7,7 +7,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from flask import Flask, Response
+from flask import Flask, Response, request
 
 from app.config import Config
 from app.connection_manager import ConnectionManager
@@ -135,6 +135,15 @@ def create_app(config_object: type[Config] | dict[str, Any] | None = None) -> Fl
             "img-src 'self' data:; "
             "frame-ancestors 'none';",
         )
+        forwarded_proto = (
+            request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower()
+        )
+        if app.config.get("FLASK_ENV") == "production" and (
+            request.is_secure or forwarded_proto == "https"
+        ):
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
         return response
 
     socketio.init_app(

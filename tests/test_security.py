@@ -89,3 +89,34 @@ def test_rate_limiting_blocks_message_floods(app, make_socket_client):
     )
     assert blocked_ack["ok"] is False
     assert blocked_ack["code"] == "RATE_LIMITED"
+
+
+def test_ip_rate_limiting_persists_across_reconnects(app):
+    from app.extensions import socketio
+
+    app.extensions["rate_limiter"].configure(max_events=4, window_seconds=10)
+    ip_headers = {"X-Forwarded-For": "198.51.100.42"}
+
+    c1 = socketio.test_client(app, headers=ip_headers)
+    c1.emit("join_room", {"username": "reconn_user", "room_id": "general"}, callback=True)
+    for idx in range(3):
+        assert c1.emit(
+            "send_message", {"room_id": "general", "content": f"m1-{idx}"}, callback=True
+        )["ok"]
+    c1.disconnect()
+
+    # Reconnect from same IP: only 1 remaining slot before IP limit trips
+    c2 = socketio.test_client(app, headers=ip_headers)
+    try:
+        c2.emit("join_room", {"username": "reconn_user", "room_id": "general"}, callback=True)
+        assert c2.emit(
+            "send_message", {"room_id": "general", "content": "m2-ok"}, callback=True
+        )["ok"]
+        blocked = c2.emit(
+            "send_message", {"room_id": "general", "content": "m2-blocked"}, callback=True
+        )
+        assert blocked["ok"] is False
+        assert blocked["code"] == "RATE_LIMITED"
+    finally:
+        if c2.is_connected():
+            c2.disconnect()

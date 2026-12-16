@@ -6,7 +6,7 @@ import re
 import threading
 import time
 from collections import defaultdict, deque
-from typing import Iterable
+from typing import Iterable, Mapping
 
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,31}$")
 ROOM_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{1,39}$")
@@ -86,6 +86,19 @@ def validate_origin(origin: str | None, allowed_origins: Iterable[str]) -> bool:
     if "*" in allowed:
         return True
     return origin in allowed
+
+
+def extract_client_ip(environ: Mapping[str, object]) -> str:
+    """Safely extract the first-hop client IP from WSGI environ."""
+    xff = environ.get("HTTP_X_FORWARDED_FOR")
+    if isinstance(xff, str) and xff.strip():
+        first_hop = xff.split(",")[0].strip()
+        if first_hop:
+            return first_hop
+    remote_addr = environ.get("REMOTE_ADDR")
+    if isinstance(remote_addr, str) and remote_addr.strip():
+        return remote_addr.strip()
+    return "unknown"
 
 
 class SlidingWindowRateLimiter:

@@ -15,6 +15,7 @@ from redis.exceptions import RedisError
 
 from app.extensions import metrics, socketio
 from app.validators import (
+    extract_client_ip,
     sanitize_and_validate_message,
     validate_client_msg_id,
     validate_origin,
@@ -60,7 +61,7 @@ def register_socket_events() -> None:
     def handle_disconnect():
         connection_manager = current_app.extensions["connection_manager"]
         rate_limiter = current_app.extensions["rate_limiter"]
-        rate_limiter.clear(request.sid)
+        rate_limiter.clear(f"sid:{request.sid}")
 
         username, departures = connection_manager.unregister_connection(request.sid)
         metrics.increment("total_disconnections")
@@ -209,7 +210,11 @@ def register_socket_events() -> None:
             )
 
         rate_limiter = current_app.extensions["rate_limiter"]
-        if not rate_limiter.allow(request.sid):
+        client_ip = extract_client_ip(request.environ)
+        if not (
+            rate_limiter.allow(f"sid:{request.sid}")
+            and rate_limiter.allow(f"ip:{client_ip}")
+        ):
             metrics.increment("rate_limited_events")
             return _emit_error(
                 "RATE_LIMITED",

@@ -43,6 +43,19 @@ resource "aws_instance" "cloudchat" {
     systemctl enable --now docker
     systemctl enable --now nginx
     mkdir -p /opt/cloudchat /mnt/cloudchat-redis
+
+    # Idempotent format and mount of dedicated Redis EBS volume (/dev/xvdf)
+    if [ -b /dev/xvdf ]; then
+      if ! blkid /dev/xvdf >/dev/null 2>&1; then
+        mkfs.ext4 -F /dev/xvdf
+      fi
+      if ! mountpoint -q /mnt/cloudchat-redis; then
+        mount /dev/xvdf /mnt/cloudchat-redis
+      fi
+      if ! grep -q "/mnt/cloudchat-redis" /etc/fstab; then
+        echo "/dev/xvdf /mnt/cloudchat-redis ext4 defaults,nofail 0 2" >> /etc/fstab
+      fi
+    fi
   EOF
 
   tags = {

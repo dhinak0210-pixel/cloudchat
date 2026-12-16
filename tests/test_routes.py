@@ -84,3 +84,23 @@ def test_metrics_endpoint_token_and_access_control(app):
     assert remote_resp.status_code == 403
     local_resp = client.get("/metrics", environ_base={"REMOTE_ADDR": "127.0.0.1"})
     assert local_resp.status_code == 200
+
+
+def test_hsts_header_emitted_only_in_production_https(app):
+    client = app.test_client()
+
+    # Non-production: HSTS omitted even with X-Forwarded-Proto: https
+    resp_dev = client.get("/", headers={"X-Forwarded-Proto": "https"})
+    assert "Strict-Transport-Security" not in resp_dev.headers
+
+    # Production over plain HTTP: HSTS omitted
+    app.config["FLASK_ENV"] = "production"
+    resp_http = client.get("/")
+    assert "Strict-Transport-Security" not in resp_http.headers
+
+    # Production over HTTPS proxy: HSTS emitted
+    resp_https = client.get("/", headers={"X-Forwarded-Proto": "https"})
+    assert (
+        resp_https.headers.get("Strict-Transport-Security")
+        == "max-age=31536000; includeSubDomains"
+    )
